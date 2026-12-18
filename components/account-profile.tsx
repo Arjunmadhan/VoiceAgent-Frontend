@@ -1,47 +1,47 @@
 import { useEffect, useRef } from "react";
 import type { Account } from "../lib/client";
+import { DoorlineIcon } from "./doorline-icon";
 
-export function AccountProfile({ account, signingOut, onSignOut }: {
-  account: Account; signingOut: boolean; onSignOut: () => void;
+export function AccountProfile({ account, initials, open, signingOut, error, onClose, onDismiss, onSignOut }: {
+  account: Account; initials: string; open: boolean; signingOut: boolean; error: string; onClose: () => void; onDismiss: () => void; onSignOut: () => void;
 }) {
-  const menu = useRef<HTMLDetailsElement>(null);
-  const name = account.full_name?.trim();
-  const initials = name?.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("").toUpperCase();
+  const dialog = useRef<HTMLDialogElement>(null);
   const role = { customer: "Buyer", owner: "Property owner", admin: "Super admin" }[account.role];
 
   useEffect(() => {
-    function closeOutside(event: PointerEvent) {
-      if (event.target instanceof Node && !menu.current?.contains(event.target)) {
-        menu.current?.removeAttribute("open");
-      }
-    }
-    document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
-  }, []);
+    const element = dialog.current;
+    if (open && element && !element.open) element.showModal();
+    if (!open && element?.open) element.close();
+  }, [open]);
 
-  return <details ref={menu} className="account-profile" onKeyDown={event => {
-    if (event.key !== "Escape" || !menu.current?.open) return;
-    menu.current.open = false;
-    menu.current.querySelector("summary")?.focus();
-  }}>
-    <summary aria-label="My account">
-      <span className="profile-avatar" aria-hidden="true">{initials || "↗"}</span>
-      <span className="profile-label">My account</span>
-      <svg className="profile-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m4 6 4 4 4-4" />
-      </svg>
-    </summary>
-    <section className="profile-panel" aria-label="Account details">
-      <h2>{name || "My account"}</h2>
-      <p className="profile-role">{role}</p>
-      <dl>
+  return <dialog ref={dialog} className="workspace-dialog account-dialog" id="workspace-account-dialog"
+    aria-labelledby="account-dialog-title" onClose={onDismiss} onCancel={event => {
+      event.preventDefault();
+      if (!signingOut) onClose();
+    }}>
+    <div className="account-dialog-content">
+      <header className="account-dialog-heading">
+        <h2 id="account-dialog-title">My account</h2>
+        <button type="button" className="account-dialog-close subtle" aria-label="Close account" autoFocus
+          disabled={signingOut} onClick={onClose}><DoorlineIcon name="close" /></button>
+      </header>
+      <div className="account-dialog-identity">
+        <span className="workspace-account-initials" aria-hidden="true">{initials}</span>
+        <div>
+          <strong>{account.full_name?.trim() || "Unnamed account"}</strong>
+          <p>{role}</p>
+        </div>
+      </div>
+      <dl className="account-dialog-details">
         <div><dt>Mobile number</dt><dd>{account.phone}</dd></div>
-        {account.email && <div><dt>Email</dt><dd>{account.email}</dd></div>}
+        {account.email && <div><dt>Email address</dt><dd>{account.email}</dd></div>}
       </dl>
-      <button className="subtle" disabled={signingOut} onClick={onSignOut}>
-        {signingOut ? "Signing out…" : "Sign out"}
-      </button>
-    </section>
-  </details>;
+      {error && <p className="error" role="alert">{error}</p>}
+      <footer className="account-dialog-footer">
+        <button type="button" className="account-sign-out" disabled={signingOut} onClick={onSignOut}>
+          {signingOut ? "Signing out…" : "Sign out"}
+        </button>
+      </footer>
+    </div>
+  </dialog>;
 }

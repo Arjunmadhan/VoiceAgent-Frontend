@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Requester } from "../lib/client";
 import { Chat } from "./chat";
+import { BuyerViewings } from "./buyer-viewings";
+import { DoorlineIcon } from "./doorline-icon";
+import { WorkspaceFrame, type WorkspaceProfile } from "./workspace-frame";
 
 type Conversation = { id: number; title: string; pinned: boolean };
 
-export function ChatWorkspace({ api, phone }: { api: Requester; phone: string }) {
+export function ChatWorkspace({ api, profile }: { api: Requester; profile: WorkspaceProfile }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
+  const selectionKey = "doorline:active-chat:" + profile.account.phone;
+  const [selected, setSelected] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    const id = Number(sessionStorage.getItem(selectionKey));
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  });
+  const [draftVersion, setDraftVersion] = useState(0);
+  const currentDraft = useRef(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<Conversation | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showViewings, setShowViewings] = useState(false);
   const requestVersion = useRef(0);
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const active = conversations.find(item => item.id === selected);
@@ -22,7 +32,7 @@ export function ChatWorkspace({ api, phone }: { api: Requester; phone: string })
       const items = await api<Conversation[]>("/chat/conversations");
       if (version !== requestVersion.current) return;
       setConversations(items);
-      setSelected(current => items.some(item => item.id === current) ? current : items[0]?.id ?? null);
+      setSelected(current => items.some(item => item.id === current) ? current : null);
       setError("");
     } catch {
       if (version === requestVersion.current) setError("Couldn’t load your conversations.");
@@ -37,13 +47,19 @@ export function ChatWorkspace({ api, phone }: { api: Requester; phone: string })
   }, [refresh]);
 
   useEffect(() => {
+    if (loading) return;
+    if (selected === null) sessionStorage.removeItem(selectionKey);
+    else sessionStorage.setItem(selectionKey, String(selected));
+  }, [loading, selected, selectionKey]);
+
+  useEffect(() => {
     if (deleting) deleteDialog.current?.showModal();
     else deleteDialog.current?.close();
   }, [deleting]);
 
   function select(id: number) {
     setSelected(id);
-    setSidebarOpen(false);
+    setShowViewings(false);
   }
 
   async function changeConversation(action: () => Promise<void>) {
@@ -58,14 +74,11 @@ export function ChatWorkspace({ api, phone }: { api: Requester; phone: string })
     }
   }
 
-  function create() {
-    void changeConversation(async () => {
-      const item = await api<Conversation>("/chat/conversations", {});
-      requestVersion.current += 1;
-      setConversations(current => [item, ...current]);
-      select(item.id);
-      await refresh();
-    });
+  function discover() {
+    currentDraft.current += 1;
+    setDraftVersion(currentDraft.current);
+    setSelected(null);
+    setShowViewings(false);
   }
 
   function pin(item: Conversation) {
@@ -84,9 +97,12 @@ export function ChatWorkspace({ api, phone }: { api: Requester; phone: string })
   }
 
   function renderConversation(item: Conversation) {
-    return <div className="thread-row" key={item.id} data-active={item.id === selected}>
-      <button className="thread-name" aria-current={item.id === selected ? "true" : undefined}
-        onClick={() => select(item.id)} title={item.title}>{item.title}</button>
+    return <div className="thread-row" key={item.id} data-active={!showViewings && item.id === selected}>
+      <button data-workspace-nav className="thread-name" aria-current={!showViewings && item.id === selected ? "page" : undefined}
+        onClick={() => select(item.id)} title={item.title}>
+        <DoorlineIcon name={item.pinned ? "pin" : "chat"} />
+        <span>{item.title}</span>
+      </button>
       <details className="thread-actions">
         <summary aria-label={"Options for " + item.title}>⋯</summary>
         <div>
@@ -103,12 +119,22 @@ export function ChatWorkspace({ api, phone }: { api: Requester; phone: string })
     </div>;
   }
 
-  return <div className="search-workspace">
-    <button className="subtle workspace-toggle" aria-expanded={sidebarOpen} aria-controls="conversation-sidebar"
-      onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? "Hide chats" : "Show chats"}</button>
-    <aside id="conversation-sidebar" className={"conversation-sidebar" + (sidebarOpen ? " sidebar-open" : "")}>
-      <div className="sidebar-title"><span aria-hidden="true">⌂</span><h2>Your searches</h2></div>
-      <button className="primary new-conversation" disabled={saving || loading} onClick={create}>＋ New chat</button>
+  const title = showViewings ? "My viewings" : active?.title ?? (loading && selected !== null ? "Loading chat…" : "Discover");
+  return <WorkspaceFrame profile={profile} title={title} navigation={<>
+    <div className="workspace-navigation">
+      <button data-workspace-nav className="new-conversation" disabled={saving || loading} onClick={discover}>
+        <DoorlineIcon name="plus" /> New chat
+      </button>
+      <h2>Buyer workspace</h2>
+      <nav aria-label="Buyer modules">
+        <button data-workspace-nav type="button" aria-current={!showViewings && selected === null ? "page" : undefined} onClick={discover}>
+          <DoorlineIcon name="spark" /> Discover
+        </button>
+        <button data-workspace-nav type="button" aria-current={showViewings ? "page" : undefined} onClick={() => setShowViewings(true)}>
+          <DoorlineIcon name="calendar" /> My viewings
+        </button>
+      </nav>
+    </div>
       {loading && <p role="status">Loading chats…</p>}
       {error && <div role="alert"><p className="error">{error}</p><button className="subtle" onClick={() => void refresh()}>Refresh chats</button></div>}
       {conversations.some(item => item.pinned) && <section className="thread-group" aria-label="Pinned chats">
@@ -117,14 +143,17 @@ export function ChatWorkspace({ api, phone }: { api: Requester; phone: string })
       {conversations.some(item => !item.pinned) && <section className="thread-group" aria-label="Recent chats">
         <h3>Recent</h3>{conversations.filter(item => !item.pinned).map(renderConversation)}
       </section>}
-    </aside>
-    {active ? <Chat key={active.id} api={api} phone={phone} conversationId={active.id}
-      title={active.title} onMessage={() => void refresh()} /> : <main className="workspace-welcome">
-      <div aria-hidden="true" className="welcome-icon">⌂</div>
-      <h1>Find a place to call home.</h1>
-      <p>Search by voice or text, compare listings, and request a viewing.</p>
-      <button className="primary" disabled={saving || loading} onClick={create}>Start a property search</button>
-    </main>}
+    </>}>
+    {showViewings && <BuyerViewings api={api} />}
+    {!loading && (selected === null || active) && <div className="workspace-chat" hidden={showViewings}>
+      <Chat key={selected ?? "draft-" + draftVersion} api={api} phone={profile.account.phone} conversationId={active?.id ?? null}
+        onViewings={() => setShowViewings(true)} onMessage={id => {
+          if (selected === null && draftVersion === currentDraft.current) {
+            setSelected(current => current ?? id);
+          }
+          void refresh();
+        }} />
+    </div>}
     <dialog ref={deleteDialog} className="thread-confirm panel"
       aria-labelledby="delete-chat-title" aria-describedby="delete-chat-description"
       onCancel={event => {
@@ -143,5 +172,5 @@ export function ChatWorkspace({ api, phone }: { api: Requester; phone: string })
         </div>
       </>}
     </dialog>
-  </div>;
+  </WorkspaceFrame>;
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import "./style.css";
+import "../styles/index.css";
 
 export const metadata: Metadata = {
   title: "Doorline | Find your next home",

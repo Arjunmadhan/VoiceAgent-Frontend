@@ -1,0 +1,14 @@
+.viewing-card { display: grid; gap: 12px; padding: 13px 14px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.viewing-waiting { border-color: var(--color-warning-line); background: var(--color-warning-soft); }
+.viewing-confirmed { border-color: var(--color-brand-line); background: var(--color-brand-soft); }
+.viewing-card-heading { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 9px; align-items: start; }
+.viewing-card-heading h3 { margin: 0; font-size: 1rem; }
+.viewing-card p { margin: 3px 0 0; color: var(--color-muted); font-size: .88rem; }
+.viewing-symbol { display: grid; place-items: center; border-radius: 50%; width: 28px; height: 28px; background: var(--color-brand-soft); color: var(--color-brand); font-weight: 700; }
+.viewing-waiting .viewing-symbol { background: var(--color-warning-soft); color: var(--color-warning); }
+.viewing-card-property { padding: 10px 0 0 37px; border-top: 1px solid var(--color-border); }
+.viewing-card-actions { padding-left: 37px; }
+.viewing-progress { display: flex; align-items: center; gap: 8px; color: var(--color-brand); }
+.viewing-progress span { width: 14px; height: 14px; border: 2px solid var(--color-border); border-top-color: var(--color-brand); border-radius: 50%; animation: viewing-spin .8s linear infinite; }
+@keyframes viewing-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .viewing-progress span { animation: none; } }

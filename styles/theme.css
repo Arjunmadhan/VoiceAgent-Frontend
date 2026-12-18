@@ -1,0 +1,22 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Noto+Sans+Tamil:wght@400;600&display=swap');
+
+:root {
+  --shadow-small: 0 3px 12px color-mix(in srgb, var(--color-shadow) 6%, transparent);
+  --shadow-float: 0 12px 32px color-mix(in srgb, var(--color-shadow) 12%, transparent);
+  --shadow-dialog: 0 24px 72px color-mix(in srgb, var(--color-shadow) 28%, transparent);
+  --font-ui: system-ui, "Segoe UI", "Noto Sans Tamil", sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --radius-dialog: 20px;
+  --header-height: 64px;
+  --sidebar-width: 240px;
+  --page-gutter: clamp(14px, 3.4vw, 48px);
+}

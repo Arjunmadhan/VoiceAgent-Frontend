@@ -1,0 +1,38 @@
+.brand { display: flex; gap: 9px; align-items: center; color: var(--color-ink); font-weight: 700; font-size: 1.23rem; letter-spacing: -.045em; }
+.brand img { display: block; width: 42px; height: 42px; object-fit: contain; flex: none; border-radius: 11px; }
+.brand.light { color: var(--color-surface); }
+.shell { min-height: 100dvh; }
+.top { display: flex; align-items: center; justify-content: space-between; min-height: var(--header-height); gap: 12px; border-bottom: 1px solid var(--color-border); padding: 0 var(--page-gutter); background: var(--color-surface); }
+.top-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--color-muted); min-width: 0; }
+.workspace-account-trigger {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 41px;
+  padding: 4px 10px 4px 5px; border-radius: 22px;
+  color: var(--color-ink); font-size: .88rem; font-weight: 650; white-space: nowrap;
+}
+.workspace-account-trigger:hover { background: var(--color-brand-soft); }
+.account-dialog { width: min(440px, calc(100% - 28px)); }
+.account-dialog-content { display: grid; gap: var(--space-5); padding: clamp(16px, 4vw, 26px); }
+.account-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.account-dialog-heading h2 { font-size: 1.3rem; letter-spacing: -.025em; }
+.account-dialog-close {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--color-indigo);
+}
+.account-dialog-close:hover { background: var(--color-brand-soft); border-color: transparent; }
+.account-dialog-close svg { width: 18px; height: 18px; }
+.account-dialog-identity {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3);
+  padding: var(--space-4); border-radius: var(--radius-panel); background: var(--color-brand-soft);
+}
+.account-dialog-identity .workspace-account-initials { width: 44px; height: 44px; font-size: .94rem; }
+.account-dialog-identity strong { display: block; font-size: 1.06rem; overflow-wrap: anywhere; }
+.account-dialog-identity p { margin-top: 2px; font-size: .85rem; }
+.account-dialog-details { display: grid; gap: var(--space-3); margin: 0; padding-inline: var(--space-1); }
+.account-dialog-details dt { color: var(--color-muted); font-size: .8rem; }
+.account-dialog-details dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+.account-dialog-footer { display: flex; justify-content: flex-end; border-top: 1px solid var(--color-border); padding-top: var(--space-4); }
+.account-sign-out { color: var(--color-danger); font-weight: 650; }
+.account-sign-out:hover { border-color: var(--color-danger-line); background: var(--color-danger-soft); }
+@media (max-width: 480px) {
+  .profile-label, .top-right > span { display: none; }
+  .workspace-account-trigger { padding-inline: 5px; }
+}

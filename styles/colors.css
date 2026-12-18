@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light;
+  --color-canvas: #f7f8f8;
+  --color-surface: #ffffff;
+  --color-subtle: #f5f6f7;
+  --color-ink: #25282b;
+  --color-muted: #5f6569;
+  --color-border: #e2e4e5;
+  --color-border-strong: #cbd4d9;
+  --color-brand: #263b48;
+  --color-brand-hover: #192c37;
+  --color-brand-soft: #ebeff1;
+  --color-brand-active: #e4eaed;
+  --color-brand-line: #dce4e8;
+  --color-night: #272c30;
+  --color-night-deep: #202a31;
+  --color-night-glow: #526671;
+  --color-on-night: #edf2f5;
+  --color-on-brand: #ffffff;
+  --color-gold: #f3dfb5;
+  --color-lavender: #edf2f4;
+  --color-indigo: #304550;
+  --color-warning: #704719;
+  --color-warning-soft: #f5ecdd;
+  --color-warning-line: #ead6ac;
+  --color-danger: #9d342a;
+  --color-danger-soft: #fff0ee;
+  --color-danger-line: #efd0cb;
+  --color-scrim: #202a3173;
+  --color-sidebar-active: #394852;
+  --color-sidebar-muted: #c7d0d5;
+  --color-shadow: #253844;
+}

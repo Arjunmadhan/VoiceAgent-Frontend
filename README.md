@@ -67,6 +67,7 @@ The frontend renders the assistant responses and property cards returned by Fast
 | [components/admin.tsx](components/admin.tsx) | Admin navigation, AI usage, and content management |
 | [lib/client.ts](lib/client.ts) and [lib/auth.ts](lib/auth.ts) | Typed API requests and session handling |
 | [lib/voice.ts](lib/voice.ts) | Recording, audio preparation, and transcription requests |
+| [styles](styles) | Central palette in \`colors.css\`, shared theme tokens, and styles grouped by workspace |
 | [public/doorline-logo.png](public/doorline-logo.png) | Shared Doorline logo and browser tab icon |
 
 ## Check and build

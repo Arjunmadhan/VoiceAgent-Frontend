@@ -4,12 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { requester } from "../lib/client";
 import type { Account } from "../lib/client";
 import { endSession, restoreSession } from "../lib/auth";
-import { SignInForm } from "../components/auth/sign-in-form";
+import { PublicEntry } from "../components/public-entry";
 import { ChatWorkspace } from "../components/chat-workspace";
 import { Owner } from "../components/owner";
 import { Admin } from "../components/admin";
-import { DoorlineBrand } from "../components/doorline-brand";
-import { AccountProfile } from "../components/account-profile";
 
 type SessionState = "checking" | "ready" | "unavailable";
 
@@ -76,15 +74,11 @@ export default function Page() {
       </section>
     </main>;
   }
-  if (!account) return <SignInForm onSignIn={setAccount} />;
+  if (!account) return <PublicEntry onSignIn={setAccount} />;
 
 
-  return <div className={account.role === "customer" ? "shell buyer-shell" : "shell"}>
-    <header className="top"><DoorlineBrand />
-      <div className="top-right">{account.role === "admin" && <span>Super admin</span>}
-        <AccountProfile account={account} signingOut={signingOut} onSignOut={() => void signOut()} /></div>
-    </header>
-    {signOutError && <p className="error" role="alert">{signOutError}</p>}
-    {account.role === "customer" ? <ChatWorkspace api={api} phone={account.phone} /> : account.role === "owner" ? <Owner api={api} /> : <Admin api={api} />}
-  </div>;
+  const profile = { account, signingOut, onSignOut: () => void signOut(), error: signOutError };
+  if (account.role === "customer") return <ChatWorkspace api={api} profile={profile} />;
+  if (account.role === "owner") return <Owner api={api} profile={profile} />;
+  return <Admin api={api} profile={profile} />;
 }

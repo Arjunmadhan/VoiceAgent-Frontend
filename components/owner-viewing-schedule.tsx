@@ -66,7 +66,7 @@ export function OwnerViewingSchedule({ listing, api, refresh }: {
       setMinimum(nextIndianMinute());
       dialog.current?.showModal();
     }}>Viewing times <span>{listing.slots?.length ?? 0}</span></button>
-    <dialog ref={dialog} className="owner-editor-dialog owner-schedule-dialog" aria-labelledby={titleId}
+    <dialog ref={dialog} className="workspace-dialog owner-schedule-dialog" aria-labelledby={titleId}
       onCancel={event => { if (busy) event.preventDefault(); }}>
       <header className="owner-editor-heading">
         <div><h2 id={titleId}>Viewing times</h2><p>{listing.details.title}</p></div>

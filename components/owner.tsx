@@ -1,10 +1,11 @@
+import { WorkspaceFrame, type WorkspaceProfile } from "./workspace-frame";
 import { useEffect, useRef, useState } from "react";
-import "./owner-workspace.css";
 import { MEDIA_ACCEPT, validatePropertyMedia } from "../lib/property-media";
 import type { PropertyMedia } from "../lib/property-media";
 import { OwnerMediaPreview } from "./owner-media-preview";
 import type { MediaPreview } from "./owner-media-preview";
 import { OwnerPropertyFields } from "./owner-property-fields";
+import { propertyCover } from "./property-gallery";
 import { isLand, propertyKind } from "../lib/property-details";
 import { OwnerViewingSchedule } from "./owner-viewing-schedule";
 import { fromIndianLocal, nextIndianMinute } from "../lib/india-time";
@@ -43,7 +44,7 @@ function listingForm(form: HTMLFormElement) {
   };
 }
 
-export function Owner({ api }: { api: Requester }) {
+export function Owner({ api, profile }: { api: Requester; profile: WorkspaceProfile }) {
   const [items, setItems] = useState<Listing[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [proposing, setProposing] = useState<number | null>(null);
@@ -99,7 +100,7 @@ export function Owner({ api }: { api: Requester }) {
   const publishedShare = items.length ? Math.round(publishedCount / items.length * 100) : 0;
   const searchText = search.trim().toLocaleLowerCase();
   const visibleItems = items.filter(({ details, published }) =>
-    (market === "all" || market === details.market)
+    (market === "all" || (market === "land" ? isLand(details) : market === details.market && !isLand(details)))
     && (visibility === "all" || published === (visibility === "published"))
     && [details.title, details.locality, details.city].some(value => value.toLocaleLowerCase().includes(searchText)));
   const module = modules.find(item => item.id === tab) ?? modules[0];
@@ -152,27 +153,24 @@ export function Owner({ api }: { api: Requester }) {
   const mediaBytes = retainedMedia.reduce((total, item) => total + item.size, 0)
     + uploads.reduce((total, file) => total + file.size, 0);
 
-  return <div className="owner-workspace">
-    <aside className="owner-sidebar">
-      <div className="owner-sidebar-inner">
-        <h2>Owner workspace</h2>
-        <nav aria-label="Owner modules">
+  return <WorkspaceFrame profile={profile} title={module.label} navigation={<div className="workspace-navigation">
+      <h2>Owner workspace</h2>
+      <nav aria-label="Owner modules">
         {modules.map(item => {
           const count = item.id === "requests" ? pendingViewings : item.id === "callbacks" ? pendingCallbacks : 0;
-          return <button key={item.id} type="button" aria-current={tab === item.id ? "true" : undefined}
+          return <button data-workspace-nav key={item.id} type="button" aria-current={tab === item.id ? "page" : undefined}
             onClick={() => selectModule(item.id)}>
             <svg className="owner-module-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>
             <span>{item.label}</span>
-            {count > 0 && <span className="owner-module-count" aria-label={`${count} pending`}>{count}</span>}
+            {count > 0 && <span className="owner-module-count" aria-label={count + " pending"}>{count}</span>}
           </button>;
         })}
-        </nav>
-      </div>
-    </aside>
-    <main className="owner-content">
-      <header className="owner-page-heading">
-        <div><h1>{tab === "listings" ? "Your properties" : module.label}</h1><p>{module.description}</p></div>
+      </nav>
+    </div>}>
+    <main className="owner-content workspace-content">
+      <header className="workspace-page-heading owner-page-heading">
+        <div><h1>{tab === "listings" ? "Your properties" : tab === "overview" ? "Portfolio overview" : module.label}</h1><p>{module.description}</p></div>
         {(tab === "overview" || tab === "listings") && <button className="primary owner-add" onClick={() => {
           openEditor("new");
         }}>
@@ -181,50 +179,38 @@ export function Owner({ api }: { api: Requester }) {
       </header>
       {error && !editor && <p role="alert" className="error owner-alert">{error}</p>}
       {tab === "overview" ? <>
+        <dl className="owner-stats">
+          <div><dt>Published properties</dt><dd>{loading ? "…" : publishedCount}</dd></div>
+          <div><dt>Pending viewings</dt><dd>{loading ? "…" : pendingViewings}</dd></div>
+          <div><dt>Callback requests</dt><dd>{callbacks === null ? "…" : pendingCallbacks}</dd></div>
+        </dl>
         <div className="owner-overview-grid">
-          <section className="owner-ai-feature" aria-labelledby="owner-ai-title">
-            <div className="owner-ai-label"><span aria-hidden="true">✦</span> Doorline AI search</div>
+          <section className="panel owner-overview-card" aria-labelledby="owner-ai-title">
             <h2 id="owner-ai-title">Your listings in buyer chat</h2>
-            <p>Buyers can discover published properties by describing what they want in voice or text.</p>
+            <p>Published properties appear in Doorline’s AI property search.</p>
             <div className="owner-ai-progress">
               <strong>{loading ? "…" : publishedCount} of {loading ? "…" : items.length} published</strong>
               <progress aria-label="Share of properties published" value={loading ? undefined : publishedShare} max={100} />
+              {!loading && <small>{viewerCount} listing views across your portfolio</small>}
             </div>
-            <button onClick={() => openListings(publishedCount ? "published" : "all")}>
-              {publishedCount ? "View published listings" : "Manage listings"} <span aria-hidden="true">↗</span>
-            </button>
+            <button onClick={() => openListings()}>Manage properties</button>
           </section>
-          <section className="owner-inbox" aria-labelledby="owner-inbox-title">
+          <section className="panel owner-overview-card" aria-labelledby="owner-inbox-title">
             <h2 id="owner-inbox-title">Needs attention</h2>
-            <button onClick={() => selectModule("requests")}>
-              <span className="owner-inbox-icon" aria-hidden="true">▦</span>
-              <span><strong>Viewing requests</strong><small>{loading ? "Checking requests…" : `${pendingViewings} awaiting a response`}</small></span>
-              <span aria-hidden="true">→</span>
-            </button>
-            <button onClick={() => selectModule("callbacks")}>
-              <span className="owner-inbox-icon" aria-hidden="true">↗</span>
-              <span><strong>Callback requests</strong><small>{callbacks === null ? "Checking requests…" : `${pendingCallbacks} awaiting contact`}</small></span>
-              <span aria-hidden="true">→</span>
-            </button>
+            <p>{loading || callbacks === null ? "Checking requests…" : pendingViewings + " viewing requests and " + pendingCallbacks + " callbacks are waiting."}</p>
+            <div className="actions">
+              <button onClick={() => selectModule("requests")}>Open viewing requests</button>
+              <button onClick={() => selectModule("callbacks")}>Open callbacks</button>
+            </div>
+          </section>
+          <section className="panel owner-overview-card" aria-labelledby="owner-recent-title">
+            <h2 id="owner-recent-title">Recently added</h2>
+            {loading ? <p>Loading properties…</p> : items[0] ? <button className="owner-recent-title" onClick={() => openEditor(items[0])}>
+              {items[0].details.title}
+            </button> : <p>Your first property will appear here after you save it.</p>}
+            <button onClick={() => openListings()}>See all properties</button>
           </section>
         </div>
-        <dl className="owner-stats">
-          <div><dt>Total properties</dt><dd>{loading ? "…" : items.length}</dd></div>
-          <div><dt>Unpublished drafts</dt><dd>{loading ? "…" : items.length - publishedCount}</dd></div>
-          <div><dt>Total listing views</dt><dd>{loading ? "…" : viewerCount}</dd></div>
-        </dl>
-        <section className="owner-recent" aria-labelledby="owner-recent-title">
-          <div className="line"><h2 id="owner-recent-title">Recently added</h2>
-            <button onClick={() => openListings()}>All properties <span aria-hidden="true">→</span></button>
-          </div>
-          {!loading && !items.length && <p>Your first property will appear here after you save it.</p>}
-          {items.slice(0, 4).map(item => <button className="owner-recent-item" key={item.id} onClick={() => openEditor(item)}>
-            <span className="owner-property-symbol" aria-hidden="true">{isLand(item.details) ? "◇" : "⌂"}</span>
-            <span className="owner-recent-name"><strong>{item.details.title}</strong><small>{item.details.locality}, {item.details.city}</small></span>
-            <span className="owner-recent-price">{money(item.details.price)}{item.details.market === "rent" && <small> / month</small>}</span>
-            <span aria-hidden="true">↗</span>
-          </button>)}
-        </section>
       </> : tab === "listings" ? <>
         <section className="owner-portfolio" aria-labelledby="owner-listings-title">
           <div className="owner-listings-heading"><h2 id="owner-listings-title">Listings</h2>
@@ -234,7 +220,7 @@ export function Owner({ api }: { api: Requester }) {
             <input type="search" aria-label="Search your properties" placeholder="Search by property or city"
               value={search} onChange={event => setSearch(event.target.value)} />
             <select aria-label="Listing type" value={market} onChange={event => setMarket(event.target.value)}>
-              <option value="all">Rent and sale</option><option value="rent">For rent</option><option value="sale">For sale</option>
+              <option value="all">All types</option><option value="sale">Homes for sale</option><option value="rent">Rentals</option><option value="land">Land for sale</option>
             </select>
             <select aria-label="Publication status" value={visibility} onChange={event => setVisibility(event.target.value)}>
               <option value="all">All statuses</option><option value="published">Published</option><option value="draft">Draft</option>
@@ -246,9 +232,12 @@ export function Owner({ api }: { api: Requester }) {
             <p>{items.length ? "Try a different search or clear your filters." : "Publish a listing to make it available to buyers in chat."}</p>
             {items.length > 0 && <button onClick={() => { setSearch(""); setMarket("all"); setVisibility("all"); }}>Clear filters</button>}
           </div>}
-          <div className="owner-grid">{visibleItems.map(item => <article className="panel owner-card" key={item.id}>
-            <div className="owner-card-top">
-              <span className="owner-property-symbol" aria-hidden="true">{isLand(item.details) ? "◇" : "⌂"}</span>
+          <div className="owner-grid">{visibleItems.map(item => {
+            const cover = item.published ? propertyCover(item.details) : undefined;
+            return <article className="panel owner-card" key={item.id}>
+            <div className="owner-card-top" data-cover={Boolean(cover)}>
+              {cover ? <img className="owner-card-cover" src={cover} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                : <span className="owner-property-symbol" aria-hidden="true">{isLand(item.details) ? "◇" : "⌂"}</span>}
               <span className={item.published ? "tag owner-live" : "tag owner-draft"}>{item.published ? "Published" : "Draft"}</span>
             </div>
             <div className="owner-card-details">
@@ -261,9 +250,16 @@ export function Owner({ api }: { api: Requester }) {
               <span>{item.viewers ?? 0} unique viewers</span>
               <button onClick={() => openEditor(item)}>Edit listing</button>
             </div>
-            <OwnerViewingSchedule listing={item} api={api}
-              refresh={async () => setItems(await api<Listing[]>("/owner/listings"))} />
-          </article>)}</div>
+            <div className="owner-card-actions">
+              <OwnerViewingSchedule listing={item} api={api}
+                refresh={async () => setItems(await api<Listing[]>("/owner/listings"))} />
+              <button type="button" className="subtle" disabled={busy} onClick={() => void run(async () => {
+                await api("/owner/listings/" + item.id, { ...item.details, published: !item.published }, "PUT");
+                setItems(await api<Listing[]>("/owner/listings"));
+              })}>{item.published ? "Unpublish" : "Publish"}</button>
+            </div>
+          </article>;
+          })}</div>
         </section>
     </> : tab === "requests" ? <section className="owner-viewing-requests" aria-label="Viewing requests">
       {(loading || busy) && !bookings.length && <p className="panel" role="status">Loading viewing requests…</p>}
@@ -317,10 +313,10 @@ export function Owner({ api }: { api: Requester }) {
           </div>
         </article>;
       })}
-    </section> : <section className="panel">
-      {callbacks === null && <p>Loading callback requests…</p>}
-      {callbacks?.length === 0 && <p>No callback requests for your listings yet.</p>}
-      {callbacks?.map(item => <article className="request" key={item.id}>
+    </section> : <section className="owner-viewing-requests" aria-label="Callback requests">
+      {callbacks === null && <p className="panel" role="status">Loading callback requests…</p>}
+      {callbacks?.length === 0 && <p className="panel">No callback requests for your listings yet.</p>}
+      {callbacks?.map(item => <article className="panel request owner-callback-card" key={item.id}>
         <div className="line"><strong>{item.title}</strong>
           <span className="tag">{item.resolved ? "Contacted" : "Awaiting callback"}</span></div>
         <p>{item.question}</p>
@@ -333,7 +329,7 @@ export function Owner({ api }: { api: Requester }) {
       </article>)}
     </section>}
     </main>
-    <dialog ref={editorDialog} className="owner-editor-dialog" aria-labelledby="owner-editor-title"
+    <dialog ref={editorDialog} className="workspace-dialog" aria-labelledby="owner-editor-title"
       onCancel={event => {
         event.preventDefault();
         if (!busy) setEditor(null);
@@ -402,5 +398,5 @@ export function Owner({ api }: { api: Requester }) {
         </footer>
       </form>}
     </dialog>
-  </div>;
+  </WorkspaceFrame>;
 }

@@ -5,6 +5,7 @@ import { Booking, date, Listing, money, Reply, Requester, Slot } from "../lib/cl
 
 import { recordDictation, transcribeDictation } from "../lib/voice";
 import { AssistantReply } from "./assistant-reply";
+import { DoorlineIcon } from "./doorline-icon";
 import { PropertyGallery, propertyCover } from "./property-gallery";
 import { ViewingCard } from "./viewing-card";
 import type { ViewingDetails } from "./viewing-card";
@@ -21,6 +22,12 @@ type Message = { id: number; role: string; body: string; cards?: Listing[]; audi
 
 type HistoryPage = { messages: Message[]; next_before: number | null };
 
+const suggestedSearches = [
+  { icon: "home", label: "Buy a home", prompt: "Find a home to buy" },
+  { icon: "pin", label: "Find a rental", prompt: "Find a home to rent" },
+  { icon: "chat", label: "தமிழில் பேசலாம்", prompt: "தமிழில் பேசலாம்" },
+] as const;
+
 function mergeMessages(saved: Message[], incoming: Message[]) {
   const byId = new Map(saved.map(message => [message.id, message]));
   for (const message of incoming) byId.set(message.id, message);
@@ -36,11 +43,11 @@ function PropertyCard({ listing, open }: { listing: Listing; open: () => void })
   </button>;
 }
 
-export function Chat({ api, phone, conversationId, title, onMessage }: {
-  api: Requester; phone: string; conversationId: number; title: string; onMessage: () => void;
+export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
+  api: Requester; phone: string; conversationId: number | null; onViewings: () => void; onMessage: (conversationId: number) => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(conversationId !== null);
   const [historyError, setHistoryError] = useState("");
   const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
@@ -49,13 +56,8 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
   const [viewingDay, setViewingDay] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
   const [chosen, setChosen] = useState<Slot | null>(null);
-  const [bookings, setBookings] = useState<ViewingDetails[]>([]);
-  const [viewBookings, setViewBookings] = useState(false);
-  const [loadingViewings, setLoadingViewings] = useState(false);
   const [sendingViewing, setSendingViewing] = useState(false);
   const [viewingError, setViewingError] = useState("");
-  const [viewingsError, setViewingsError] = useState("");
-  const [acceptingViewing, setAcceptingViewing] = useState<number | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<{ listingId: number; booking: ViewingDetails } | null>(null);
   const [callback, setCallback] = useState(false);
   const [question, setQuestion] = useState("");
@@ -67,15 +69,16 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
   const composer = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
-  const propertyPanel = useRef<HTMLElement>(null);
-  const viewingsPanel = useRef<HTMLElement>(null);
+  const propertyDialog = useRef<HTMLDialogElement>(null);
   const working = useRef(false);
+  const pendingConversation = useRef<number | null>(null);
 
   const firstMessage = useRef<HTMLDivElement>(null);
   const scrollAnchor = useRef<{ element: HTMLDivElement; top: number } | null>(null);
   const latestId = messages.at(-1)?.id;
 
   const loadHistory = useCallback(async (before?: number) => {
+    if (conversationId === null) return;
     setHistoryLoading(true);
     setHistoryError("");
     try {
@@ -102,11 +105,14 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
     scrollAnchor.current = null;
     transcript.current?.scrollBy(0, anchor.element.getBoundingClientRect().top - anchor.top);
   }, [messages]);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [latestId, busy]);
-  useEffect(() => { propertyPanel.current?.scrollIntoView({ block: "nearest" }); }, [selected, chosen, viewingReceipt]);
   useEffect(() => {
-    if (viewBookings) viewingsPanel.current?.scrollIntoView({ block: "nearest" });
-  }, [viewBookings]);
+    if (latestId !== undefined) end.current?.scrollIntoView({ block: "nearest" });
+  }, [latestId, busy]);
+  useEffect(() => {
+    const dialog = propertyDialog.current;
+    if (selected && dialog && !dialog.open) dialog.showModal();
+    if (!selected && dialog?.open) dialog.close();
+  }, [selected]);
   useEffect(() => () => dictation.current?.controller.abort(), []);
   useEffect(() => {
     if (!composer.current) return;
@@ -130,22 +136,6 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
     });
   }
 
-  function loadViewings() {
-    void run(async () => {
-      setViewBookings(true);
-      viewingsPanel.current?.scrollIntoView({ block: "nearest" });
-      setLoadingViewings(true);
-      setViewingsError("");
-      try {
-        setBookings(await api<ViewingDetails[]>("/bookings"));
-      } catch (reason) {
-        setViewingsError((reason as Error).message);
-      } finally {
-        setLoadingViewings(false);
-      }
-    });
-  }
-
   function requestViewing(property: Listing, slot: Slot) {
     void run(async () => {
       setSendingViewing(true);
@@ -154,9 +144,6 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
       try {
         const result = await api<Pick<Booking, "id" | "status">>("/bookings", { slot: slot.id, consent: true });
         const booking: ViewingDetails = { ...result, title: property.details.title, starts_at: slot.starts_at };
-        setBookings(current => current.some(item => item.id === booking.id)
-          ? current.map(item => item.id === booking.id ? { ...item, ...booking } : item)
-          : [...current, booking]);
         setViewingReceipt({ listingId: property.id, booking });
         setChosen(null);
         setSlots([]);
@@ -164,23 +151,6 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
         setViewingError((reason as Error).message);
       } finally {
         setSendingViewing(false);
-      }
-    });
-  }
-
-  function acceptViewing(item: ViewingDetails) {
-    void run(async () => {
-      setAcceptingViewing(item.id);
-      setViewingsError("");
-      try {
-        await api("/bookings/" + item.id + "/accept-proposal", {});
-        setBookings(current => current.map(booking => booking.id === item.id
-          ? { ...booking, status: "confirmed", starts_at: booking.proposed_at ?? booking.starts_at, proposed_at: undefined }
-          : booking));
-      } catch (reason) {
-        setViewingsError((reason as Error).message);
-      } finally {
-        setAcceptingViewing(null);
       }
     });
   }
@@ -194,12 +164,18 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
     }
     await run(async () => {
       const recentListings = [...messages].reverse().find(message => message.cards?.length)?.cards ?? [];
+      let id = conversationId ?? pendingConversation.current;
+      if (id === null) {
+        const created = await api<{ id: number }>("/chat/conversations", {});
+        id = created.id;
+        pendingConversation.current = id;
+      }
       const reply = await api<Reply>("/chat", {
-        message: text, conversation_id: conversationId, selected: selected?.id, recent_listings: recentListings.slice(0, 8).map(listing => listing.id),
+        message: text, conversation_id: id, selected: selected?.id, recent_listings: recentListings.slice(0, 8).map(listing => listing.id),
       });
       setMessages(current => mergeMessages(current, [{ id: reply.message_ids.user, role: "user", body: text },
         { id: reply.message_ids.assistant, role: "assistant", body: reply.text, cards: reply.cards, audio: reply.audio }]));
-      onMessage();
+      onMessage(id);
       if (reply.slots.length && selected) setSlots(reply.slots.filter(slot => slot.listing === selected.id));
       setDraft("");
     });
@@ -278,26 +254,46 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
   }
 
   const selectedReceipt = viewingReceipt && selected?.id === viewingReceipt.listingId
-    ? bookings.find(item => item.id === viewingReceipt.booking.id) ?? viewingReceipt.booking
+    ? viewingReceipt.booking
     : null;
 
+  const emptyConversation = !historyLoading && !historyError && !messages.length && !selected;
+  const composerPanel = <div className="composer-wrap">
+      {error && !selected && <p className="error" role="alert">{error}</p>}
+      {dictating && <div className="dictation-status" role="status">
+        {recording && <span className="dictation-dot" aria-hidden="true" />}
+        <span>{recording ? "Listening. Tap the mic to review, or press Send." :
+          dictationPhase === "starting" ? "Opening the microphone…" : "Transcribing your message…"}</span>
+        <button className="subtle" type="button" onClick={cancelDictation}>Cancel</button>
+      </div>}
+      <form className="composer" onSubmit={send}>
+        <textarea ref={composer} aria-label="Message" placeholder="Describe the home you’re looking for…" rows={2}
+          dir="auto" maxLength={3000} value={draft} readOnly={busy || dictating}
+          onChange={event => setDraft(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              if (!busy && !processingDictation) event.currentTarget.form?.requestSubmit();
+            }
+          }} />
+        <div className="composer-tools">
+        <button className={"mic" + (recording ? " mic-recording" : "")} type="button"
+          aria-label={recording ? "Stop and review dictation" : "Start dictation"} aria-pressed={recording}
+          title={recording ? "Stop and review dictation" : "Start dictation"}
+          disabled={busy || processingDictation}
+          onClick={() => recording ? endRecording() : void startDictation()}>
+          {recording ? <span className="dictation-stop" aria-hidden="true" /> :
+            <DoorlineIcon name="mic" />}
+          <span>{recording ? "Stop" : "Voice"}</span>
+        </button>
+        <button className="send" aria-label="Send message" disabled={busy || processingDictation || (!recording && !draft.trim())}><DoorlineIcon name="send" /></button>
+        </div>
+      </form>
+    </div>;
+
   return <main className="conversation">
-    <div className="chat-toolbar"><span className="assistant-mark">⌂</span><strong title={title}>{title === "New chat" ? "Home search" : title}</strong>
-      <button className="subtle" disabled={busy} aria-expanded={viewBookings}
-        onClick={() => viewBookings ? setViewBookings(false) : loadViewings()}>My viewings</button></div>
     <div className="chat-scroll" ref={transcript} tabIndex={0} role="region" aria-label="Conversation messages">
       <div className="chat-content">
-    {viewBookings && <section ref={viewingsPanel} className="panel viewing-panel" aria-label="My viewings">
-      <div className="line"><h2>My viewings</h2><button className="subtle" disabled={busy} onClick={loadViewings}>Refresh status</button></div>
-      {loadingViewings && <p className="viewing-progress" role="status"><span aria-hidden="true" />Checking your viewing status…</p>}
-      {viewingsError && <p className="error" role="alert">{viewingsError}</p>}
-      {!loadingViewings && !viewingsError && bookings.length === 0 && <p>No viewing requests yet.</p>}
-      {bookings.map(item => <ViewingCard key={item.id} viewing={item}>
-        {item.status === "pending" && item.proposed_at && <button disabled={busy} onClick={() => acceptViewing(item)}>
-          {acceptingViewing === item.id ? "Confirming…" : "Accept " + date(item.proposed_at)}
-        </button>}
-      </ViewingCard>)}
-    </section>}
     <div className="dialogue">
       {(historyLoading || historyError || nextBefore !== null) && <div>
         {historyLoading && <p role="status">{messages.length ? "Loading earlier messages…" : "Loading chat history…"}</p>}
@@ -306,19 +302,37 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
           {historyError ? "Retry loading history" : "Load earlier messages"}
         </button>}
       </div>}
-      {!historyLoading && !historyError && messages.length === 0 && <section className="welcome"><div aria-hidden="true" className="welcome-icon">⌂</div><h1>Find a place to call home.</h1>
-        <p>Tell us where you’d like to rent or buy.</p>
-        <div className="suggestions">{["Find a home to rent", "Find a home to buy", "தமிழில் பேசலாம்"].map(prompt => <button className="pill" key={prompt} disabled={dictating} onClick={() => setDraft(prompt)}>{prompt} ↗</button>)}</div></section>}
+      {emptyConversation && <section className="welcome">
+        <div className="welcome-intro">
+          <div className="welcome-icon"><DoorlineIcon name="home" /></div>
+          <h1>What are you looking for?</h1>
+          <p>Start with a city, a budget, or something your next home needs.</p>
+        </div>
+        {composerPanel}
+        <div className="suggestions" role="group" aria-label="Suggested searches">
+          {suggestedSearches.map(({ icon, label, prompt }) => <button key={label} type="button"
+            disabled={dictating} onClick={() => { setDraft(prompt); composer.current?.focus(); }}>
+            <DoorlineIcon name={icon} /> {label}
+          </button>)}
+        </div>
+      </section>}
       {messages.map((message, index) => <div key={message.id} ref={index === 0 ? firstMessage : undefined} className={"message " + (message.role === "user" ? "mine" : "theirs")}>
+        {message.role === "assistant" && <div className="assistant-identity">
+          <span><DoorlineIcon name="home" /></span><strong>Doorline</strong>
+        </div>}
         {message.role === "assistant" ? <AssistantReply body={message.body} /> : <p>{message.body}</p>}
         {message.audio && <audio controls src={"data:audio/wav;base64," + message.audio} />}
         {message.cards && message.cards.length > 0 && <div className="cards">{message.cards.map(listing => <PropertyCard key={listing.id} listing={listing} open={() => open(listing)} />)}</div>}
       </div>)}
-      {busy && !sendingViewing && !loadingViewings && acceptingViewing === null && <p className="working" role="status">Working on it…</p>}
+      {busy && !sendingViewing && !selected && <p className="working" role="status">Working on it…</p>}
       <div ref={end} />
     </div>
-    {selected && <section ref={propertyPanel} className="panel selected">
-      <div className="line"><h2>{selected.details.title}</h2><button className="subtle" disabled={sendingViewing} onClick={() => { setSelected(null); setNotice(""); }}>Close</button></div>
+      </div>
+    </div>
+    <dialog ref={propertyDialog} className="workspace-dialog buyer-property-dialog" aria-labelledby="buyer-property-title"
+      onCancel={event => { event.preventDefault(); if (!sendingViewing) setSelected(null); }}>
+    {selected && <section className="buyer-property-details">
+      <div className="line"><h2 id="buyer-property-title">{selected.details.title}</h2><button className="subtle" disabled={sendingViewing} onClick={() => { setSelected(null); setNotice(""); }}>Close</button></div>
       <p>{selected.details.locality}, {selected.details.city} · {money(selected.details.price)}{selected.details.market === "rent" && " / month"} · {propertyKind(selected.details)}{selected.details.price_negotiable && " · Negotiable"}</p>
       <PropertyGallery key={selected.id} details={selected.details} />
       {selected.details.description && <p>{selected.details.description}</p>}
@@ -348,7 +362,7 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
       </div>}
       {selectedReceipt && <div aria-live="polite">
         <ViewingCard viewing={selectedReceipt}>
-          <button className="subtle" disabled={busy} onClick={loadViewings}>See in My viewings</button>
+          <button className="subtle" disabled={busy} onClick={() => { setSelected(null); onViewings(); }}>See in My viewings</button>
         </ViewingCard>
       </div>}
       {callback && <form className="confirm" onSubmit={event => {
@@ -358,38 +372,9 @@ export function Chat({ api, phone, conversationId, title, onMessage }: {
         <p>Send your question and share {phone} with the owner of {selected.details.title}.</p>
         <button className="primary" disabled={busy || question.trim().length < 3}>Request owner callback</button></form>}
       {notice && <p role="status">{notice}</p>}
-    </section>}
-      </div>
-    </div>
-    <div className="composer-wrap">
       {error && <p className="error" role="alert">{error}</p>}
-      {dictating && <div className="dictation-status" role="status">
-        {recording && <span className="dictation-dot" aria-hidden="true" />}
-        <span>{recording ? "Listening. Tap the mic to review, or press Send." :
-          dictationPhase === "starting" ? "Opening the microphone…" : "Transcribing your message…"}</span>
-        <button className="subtle" type="button" onClick={cancelDictation}>Cancel</button>
-      </div>}
-      <form className="composer" onSubmit={send}>
-        <textarea ref={composer} aria-label="Message" placeholder="Ask about a home…" rows={1}
-          dir="auto" maxLength={3000} value={draft} readOnly={busy || dictating}
-          onChange={event => setDraft(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              if (!busy && !processingDictation) event.currentTarget.form?.requestSubmit();
-            }
-          }} />
-        <button className={"mic" + (recording ? " mic-recording" : "")} type="button"
-          aria-label={recording ? "Stop and review dictation" : "Start dictation"} aria-pressed={recording}
-          title={recording ? "Stop and review dictation" : "Start dictation"}
-          disabled={busy || processingDictation}
-          onClick={() => recording ? endRecording() : void startDictation()}>
-          {recording ? <span className="dictation-stop" aria-hidden="true" /> :
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6" /></svg>}
-        </button>
-        <button className="send" aria-label="Send message" disabled={busy || processingDictation || (!recording && !draft.trim())}>↑</button>
-      </form>
-      <p className="composer-note">Type a message or use the mic to dictate</p>
-    </div>
+    </section>}
+    </dialog>
+    {!emptyConversation && composerPanel}
   </main>;
 }

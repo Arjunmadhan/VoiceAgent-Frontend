@@ -93,13 +93,13 @@ export function AdminUsage({ api }: { api: Requester }) {
     {current?.error && <p className="admin-empty error" role="alert">{current.error}</p>}
     {usage && <>
       <section className="usage-metrics" aria-label="Usage totals">
-        <div className="usage-metric usage-spend">
-          <span>Estimated spend</span><strong>{cost(estimated)}</strong>
-          <small>{unpriced > 0 ? `${count(unpriced)} calls excluded from this estimate` : "Based on configured provider rates"}</small>
-        </div>
         <div className="usage-metric"><span>Provider calls</span><strong>{count(calls)}</strong><small>Chat, embeddings, and voice</small></div>
         <div className="usage-metric"><span>Measured tokens</span><strong>{count(totals.reduce((sum, item) => sum + Number(item.input_tokens ?? 0) + Number(item.output_tokens ?? 0), 0))}</strong>
           <small>Input and output · cached tokens included in input</small></div>
+        <div className="usage-metric">
+          <span>Estimated spend</span><strong>{cost(estimated)}</strong>
+          <small>{unpriced > 0 ? `${count(unpriced)} calls excluded from this estimate` : "Based on configured provider rates"}</small>
+        </div>
       </section>
       <section className="usage-section" aria-labelledby="usage-models">
         <h2 id="usage-models">Usage by model</h2>
@@ -110,6 +110,7 @@ export function AdminUsage({ api }: { api: Requester }) {
               <div><p className="usage-provider">{providerName(item.provider)} · {serviceName(item.service)}</p><h3>{item.model}</h3></div>
               <strong>{cost(item.estimate_inr)}</strong>
             </header>
+            <progress className="usage-share" aria-label={item.model + " share of calls"} value={Number(item.calls)} max={Math.max(1, calls)} />
             <Readout facts={[{ label: "Calls", value: count(item.calls) }, ...readout(item)]} />
           </article>)}
         </div>
