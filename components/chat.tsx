@@ -25,7 +25,7 @@ type HistoryPage = { messages: Message[]; next_before: number | null };
 const suggestedSearches = [
   { icon: "home", label: "Buy a home", prompt: "Find a home to buy" },
   { icon: "pin", label: "Find a rental", prompt: "Find a home to rent" },
-  { icon: "chat", label: "தமிழில் பேசலாம்", prompt: "தமிழில் பேசலாம்" },
+  { icon: "pin", label: "Find land", prompt: "Find land for sale" },
 ] as const;
 
 function mergeMessages(saved: Message[], incoming: Message[]) {

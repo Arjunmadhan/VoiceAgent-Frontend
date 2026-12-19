@@ -65,7 +65,9 @@
 .owner-schedule-dialog { width: min(600px, calc(100% - 28px)); }
 .owner-schedule-dialog .owner-editor-heading p { margin: 5px 0 0; color: var(--color-muted); font-size: .88rem; }
 .owner-schedule-content { padding: 16px clamp(14px, 3vw, 24px) 22px; }
-.owner-availability form, .owner-availability .line { margin-top: 8px; }
+.owner-schedule-content > form { display: grid; gap: var(--space-3); }
+.owner-schedule-content > form > .primary { justify-self: end; min-height: 44px; }
+.owner-availability .line { margin-top: 8px; }
 .owner-availability .line { flex-wrap: wrap; }
 .owner-empty { text-align: center; padding: 28px 15px; margin: 0; border: 1px dashed var(--color-border-strong); border-radius: 13px; }
 .owner-empty p { color: var(--color-muted); margin: 7px 0 12px; }
