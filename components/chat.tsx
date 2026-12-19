@@ -1,4 +1,4 @@
-import { propertyFacts, propertyKind } from "../lib/property-details";
+import { propertyFacts, propertyFloorLabel, propertyKind, propertyMapLink } from "../lib/property-details";
 import { indiaToday } from "../lib/india-time";
 import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Booking, date, Listing, money, Reply, Requester, Slot } from "../lib/client";
@@ -39,7 +39,7 @@ function PropertyCard({ listing, open }: { listing: Listing; open: () => void })
   const cover = propertyCover(item);
   return <button className="property-card" aria-label={"View details for " + item.title} onClick={open}>
     {cover ? <img loading="lazy" src={cover} alt={item.title} referrerPolicy="no-referrer" /> : <div className="property-placeholder" aria-hidden="true">⌂</div>}
-    <div><strong>{item.title}</strong><span>{item.locality}, {item.city}</span><span>{money(item.price)}{item.market === "rent" && " / month"} · {propertyKind(item)}{item.price_negotiable && " · Negotiable"}</span><span className="property-details-link">View details ↗</span></div>
+    <div><strong>{item.title}</strong><span>{item.locality}, {item.city}</span><span>{money(item.price)}{item.market === "rent" && " / month"} · {propertyKind(item)}{item.price_negotiable && " · Negotiable"}</span>{propertyFloorLabel(item) && <span>{propertyFloorLabel(item)}</span>}<span className="property-details-link">View details ↗</span></div>
   </button>;
 }
 
@@ -51,6 +51,7 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
   const [historyError, setHistoryError] = useState("");
   const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
+  const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [selected, setSelected] = useState<Listing | null>(null);
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const [viewingDay, setViewingDay] = useState("");
@@ -106,8 +107,8 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
     transcript.current?.scrollBy(0, anchor.element.getBoundingClientRect().top - anchor.top);
   }, [messages]);
   useEffect(() => {
-    if (latestId !== undefined) end.current?.scrollIntoView({ block: "nearest" });
-  }, [latestId, busy]);
+    if (latestId !== undefined || pendingMessage) end.current?.scrollIntoView({ block: "nearest" });
+  }, [latestId, pendingMessage, busy]);
   useEffect(() => {
     const dialog = propertyDialog.current;
     if (selected && dialog && !dialog.open) dialog.showModal();
@@ -118,7 +119,7 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
     if (!composer.current) return;
     composer.current.style.height = "auto";
     composer.current.style.height = Math.min(composer.current.scrollHeight, 144) + "px";
-  }, [draft]);
+  }, [draft, pendingMessage]);
 
   async function run(action: () => Promise<void>) {
     if (working.current) return;
@@ -163,21 +164,26 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
       return;
     }
     await run(async () => {
-      const recentListings = [...messages].reverse().find(message => message.cards?.length)?.cards ?? [];
-      let id = conversationId ?? pendingConversation.current;
-      if (id === null) {
-        const created = await api<{ id: number }>("/chat/conversations", {});
-        id = created.id;
-        pendingConversation.current = id;
+      setPendingMessage(text);
+      try {
+        const recentListings = [...messages].reverse().find(message => message.cards?.length)?.cards ?? [];
+        let id = conversationId ?? pendingConversation.current;
+        if (id === null) {
+          const created = await api<{ id: number }>("/chat/conversations", {});
+          id = created.id;
+          pendingConversation.current = id;
+        }
+        const reply = await api<Reply>("/chat", {
+          message: text, conversation_id: id, selected: selected?.id, recent_listings: recentListings.slice(0, 8).map(listing => listing.id),
+        });
+        setMessages(current => mergeMessages(current, [{ id: reply.message_ids.user, role: "user", body: text },
+          { id: reply.message_ids.assistant, role: "assistant", body: reply.text, cards: reply.cards, audio: reply.audio }]));
+        onMessage(id);
+        if (reply.slots.length && selected) setSlots(reply.slots.filter(slot => slot.listing === selected.id));
+        setDraft("");
+      } finally {
+        setPendingMessage(null);
       }
-      const reply = await api<Reply>("/chat", {
-        message: text, conversation_id: id, selected: selected?.id, recent_listings: recentListings.slice(0, 8).map(listing => listing.id),
-      });
-      setMessages(current => mergeMessages(current, [{ id: reply.message_ids.user, role: "user", body: text },
-        { id: reply.message_ids.assistant, role: "assistant", body: reply.text, cards: reply.cards, audio: reply.audio }]));
-      onMessage(id);
-      if (reply.slots.length && selected) setSlots(reply.slots.filter(slot => slot.listing === selected.id));
-      setDraft("");
     });
   }
 
@@ -257,7 +263,8 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
     ? viewingReceipt.booking
     : null;
 
-  const emptyConversation = !historyLoading && !historyError && !messages.length && !selected;
+  const mapLink = selected ? propertyMapLink(selected.details.address) : null;
+  const emptyConversation = !historyLoading && !historyError && !messages.length && !pendingMessage && !selected;
   const composerPanel = <div className="composer-wrap">
       {error && !selected && <p className="error" role="alert">{error}</p>}
       {dictating && <div className="dictation-status" role="status">
@@ -268,7 +275,7 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
       </div>}
       <form className="composer" onSubmit={send}>
         <textarea ref={composer} aria-label="Message" placeholder="Describe the home you’re looking for…" rows={2}
-          dir="auto" maxLength={3000} value={draft} readOnly={busy || dictating}
+          dir="auto" maxLength={3000} value={pendingMessage ? "" : draft} readOnly={busy || dictating}
           onChange={event => setDraft(event.target.value)}
           onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -324,7 +331,12 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
         {message.audio && <audio controls src={"data:audio/wav;base64," + message.audio} />}
         {message.cards && message.cards.length > 0 && <div className="cards">{message.cards.map(listing => <PropertyCard key={listing.id} listing={listing} open={() => open(listing)} />)}</div>}
       </div>)}
-      {busy && !sendingViewing && !selected && <p className="working" role="status">Working on it…</p>}
+      {pendingMessage && <>
+        <div className="message mine"><p>{pendingMessage}</p></div>
+        <div className="reply-pending" role="status" aria-label="Doorline is preparing a reply">
+          <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
+        </div>
+      </>}
       <div ref={end} />
     </div>
       </div>
@@ -334,6 +346,9 @@ export function Chat({ api, phone, conversationId, onViewings, onMessage }: {
     {selected && <section className="buyer-property-details">
       <div className="line"><h2 id="buyer-property-title">{selected.details.title}</h2><button className="subtle" disabled={sendingViewing} onClick={() => { setSelected(null); setNotice(""); }}>Close</button></div>
       <p>{selected.details.locality}, {selected.details.city} · {money(selected.details.price)}{selected.details.market === "rent" && " / month"} · {propertyKind(selected.details)}{selected.details.price_negotiable && " · Negotiable"}</p>
+      {selected.details.address && <p>{mapLink
+        ? <a href={mapLink} target="_blank" rel="noopener noreferrer">Open map</a>
+        : selected.details.address}</p>}
       <PropertyGallery key={selected.id} details={selected.details} />
       {selected.details.description && <p>{selected.details.description}</p>}
       <div className="property-facts">{propertyFacts(selected.details).map(fact => <span key={fact}>{fact}</span>)}</div>

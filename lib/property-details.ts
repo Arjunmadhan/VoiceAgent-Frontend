@@ -17,6 +17,19 @@ const labels: Record<string, string> = {
   residential: "Residential plot", commercial: "Commercial plot", agricultural: "Agricultural land", other: "Other use",
 };
 
+export function propertyMapLink(address: string) {
+  try {
+    const url = new URL(address);
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function propertyFloorLabel(details: Details) {
+  return details.floors?.map(floor => floor === 0 ? "Ground floor" : `Floor ${floor}`).join(" · ");
+}
+
 export function propertyFacts(details: Details) {
   const facts: string[] = [];
   if (details.area != null) facts.push(`${details.area} sq ft`);
@@ -30,6 +43,10 @@ export function propertyFacts(details: Details) {
     for (const value of [details.home_style, details.furnishing, details.parking]) {
       if (value) facts.push(labels[value]);
     }
+    if (details.apartment_name) facts.push(details.apartment_name);
+    const floors = propertyFloorLabel(details);
+    if (floors) facts.push(floors);
+    if (details.lift_available != null) facts.push(details.lift_available ? "Lift available" : "No lift");
     if (details.available_from) {
       const day = new Date(details.available_from + "T00:00:00Z");
       if (Number.isFinite(day.getTime())) {

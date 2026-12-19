@@ -30,6 +30,8 @@ function listingForm(form: HTMLFormElement) {
   const number = (key: string) => get(key) === "" ? null : Number(get(key));
   const scenario = get("scenario");
   const pets = get("pets_allowed");
+  const lift = get("lift_available");
+  const floors = get("floors");
   return {
     title: get("title"), city: get("city"), locality: get("locality"), address: get("address"),
     market: scenario === "rent" ? "rent" : "sale", property_type: scenario === "land" ? "land" : "home",
@@ -37,6 +39,8 @@ function listingForm(form: HTMLFormElement) {
     deposit: number("deposit"), area: number("area"), monthly_maintenance: number("monthly_maintenance"),
     minimum_lease_months: number("minimum_lease_months"), pets_allowed: pets === "" ? null : pets === "true",
     home_style: get("home_style") || null, furnishing: get("furnishing") || null, parking: get("parking") || null,
+    apartment_name: get("apartment_name") || null, floors: floors ? floors.split(",").map(Number) : [],
+    lift_available: lift === "" ? null : lift === "true",
     available_from: get("available_from") || null, plot_use: get("plot_use") || null,
     plot_dimensions: get("plot_dimensions"), road_width_ft: number("road_width_ft"), approval_details: get("approval_details"),
     facing: get("facing"), amenities: get("amenities"), description: get("description"), aliases: get("aliases"),

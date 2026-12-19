@@ -29,6 +29,7 @@ export function SignInForm({ onSignIn, initialMode, onHome }: {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [code, setCode] = useState("");
   const [developmentLength, setDevelopmentLength] = useState<number | null>(null);
+  const [developmentCodeIsZero, setDevelopmentCodeIsZero] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
@@ -46,6 +47,7 @@ export function SignInForm({ onSignIn, initialMode, onHome }: {
     setPasswordValue("");
     setPasswordVisible(false);
     setDevelopmentLength(null);
+    setDevelopmentCodeIsZero(false);
     setError("");
     setErrorStatus(null);
   }
@@ -70,6 +72,7 @@ export function SignInForm({ onSignIn, initialMode, onHome }: {
       } else if (!sent) {
         const reply = await sendCode(phoneNumber);
         setDevelopmentLength(reply.development_code_length ?? null);
+        setDevelopmentCodeIsZero(reply.development_code_is_zero === true);
         setSent(true);
         setPasswordVisible(false);
       } else if (resetting) {
@@ -109,10 +112,13 @@ export function SignInForm({ onSignIn, initialMode, onHome }: {
             : "We’ll send a verification code to the mobile number on your account."}</p>}
         </header>
         {sent ? <>
-          <p>{developmentLength ? "Development mode. Enter the " + developmentLength + "-digit development code."
-            : "Enter the verification code sent to +91 " + phone + "."}</p>
+          <p id="verification-hint">{developmentLength === null
+            ? <>Enter the verification code sent to +91 {phone}.</>
+            : signingUp && developmentCodeIsZero
+              ? <>Development mode. Enter <strong>{"0".repeat(developmentLength)}</strong> to continue.</>
+              : <>Development mode. Enter the {developmentLength}-digit development code.</>}</p>
           <label>Verification code
-            <input required autoComplete="one-time-code" inputMode="numeric"
+            <input required autoComplete="one-time-code" inputMode="numeric" aria-describedby="verification-hint"
               minLength={developmentLength ?? 4} maxLength={developmentLength ?? 10}
               pattern="[0-9]+" value={code} onChange={event => setCode(event.target.value.replace(/[^0-9]/g, ""))} />
           </label>

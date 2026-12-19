@@ -6,6 +6,7 @@ export type Details = {
   price: number; bhk: number; deposit?: number | null; area?: number | null;
   property_type?: "home" | "land" | null; price_negotiable?: boolean | null;
   home_style?: string | null; furnishing?: string | null; parking?: string | null; available_from?: string | null;
+  apartment_name?: string | null; floors?: number[]; lift_available?: boolean | null;
   monthly_maintenance?: number | null; minimum_lease_months?: number | null; pets_allowed?: boolean | null;
   plot_use?: string | null; plot_dimensions?: string; road_width_ft?: number | null; approval_details?: string;
   facing?: string; amenities?: string; description?: string; photo?: string; aliases?: string; media?: PropertyMedia[];

@@ -14,7 +14,14 @@
 }
 .dialogue { flex: 1; display: flex; flex-direction: column; gap: var(--space-5); padding-block: var(--space-6); }
 .dialogue > :last-child { flex-shrink: 0; }
-.working { font-size: .86rem; }
+.reply-pending { display: flex; align-items: center; gap: 5px; min-height: 32px; padding-inline: var(--space-2); }
+.reply-pending span { width: 6px; height: 6px; border-radius: 50%; background: var(--color-brand); }
+@media (prefers-reduced-motion: no-preference) {
+  .reply-pending span { animation: reply-pulse 1.2s ease-in-out infinite alternate; }
+  .reply-pending span:nth-child(2) { animation-delay: .15s; }
+  .reply-pending span:nth-child(3) { animation-delay: .3s; }
+}
+@keyframes reply-pulse { from { opacity: .3; } to { opacity: 1; } }
 
 .dialogue:has(.welcome) { padding-block: 0; }
 .chat-content:has(.welcome) { width: min(100%, 906px); }

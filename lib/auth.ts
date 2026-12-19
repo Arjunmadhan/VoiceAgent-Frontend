@@ -21,7 +21,11 @@ function storeSession(account: Account) {
 }
 
 export function sendCode(phone: string) {
-  return publicApi<{ sent: boolean; development_code_length: number | null }>("/auth/send", { phone });
+  return publicApi<{
+    sent: boolean;
+    development_code_length: number | null;
+    development_code_is_zero?: boolean;
+  }>("/auth/send", { phone });
 }
 
 export async function signIn(identifier: string, password: string) {
